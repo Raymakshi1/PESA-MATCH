@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Business owner profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "businessName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Expected payment from a customer",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "matched", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "matchedTransactionId": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["customerName", "amount", "status", "ownerId"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Actual M-Pesa payment received",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "mpesaCode": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderPhone": { "type": "string" },
+        "amount": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "rawText": { "type": "string" },
+        "status": { "type": "string", "enum": ["unmatched", "matched"] },
+        "matchedOrderId": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["mpesaCode", "amount", "status", "ownerId"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Saved customer information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "totalPaid": { "type": "number" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["name", "phone", "ownerId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Business orders/expected payments"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "M-Pesa transactions"
+    },
+    "/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Customer directory"
+    }
+  }
+}

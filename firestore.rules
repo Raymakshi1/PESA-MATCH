@@ -1,0 +1,154 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: userId (Firebase Auth UID)
+// Fields:
+//   - uid: string (required)
+//   - email: string (required)
+//   - businessName: string (optional)
+//   - createdAt: timestamp (required)
+//
+// Collection: orders
+// Document ID: orderId
+// Fields:
+//   - id: string (required)
+//   - customerName: string (required)
+//   - customerPhone: string (optional)
+//   - amount: number (required)
+//   - status: string (required, enum: pending, matched, cancelled)
+//   - createdAt: timestamp (required)
+//   - matchedTransactionId: string (optional)
+//   - ownerId: string (required)
+//
+// Collection: transactions
+// Document ID: transactionId
+// Fields:
+//   - id: string (required)
+//   - mpesaCode: string (required)
+//   - senderName: string (required)
+//   - senderPhone: string (required)
+//   - amount: number (required)
+//   - timestamp: timestamp (required)
+//   - rawText: string (required)
+//   - status: string (required, enum: unmatched, matched)
+//   - matchedOrderId: string (optional)
+//   - ownerId: string (required)
+//
+// Collection: customers
+// Document ID: customerId
+// Fields:
+//   - id: string (required)
+//   - name: string (required)
+//   - phone: string (required)
+//   - totalPaid: number (required)
+//   - ownerId: string (required)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerId;
+    }
+
+    function isNewDocOwner() {
+      return isAuthenticated() && request.auth.uid == request.resource.data.ownerId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "mraydone@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() > 0 &&
+             data.email is string && isValidEmail(data.email) &&
+             (!('businessName' in data) || (data.businessName is string && data.businessName.size() < 100));
+    }
+
+    function isValidOrder(data) {
+      return data.customerName is string && data.customerName.size() > 0 && data.customerName.size() < 100 &&
+             data.amount is number && data.amount > 0 &&
+             data.status in ['pending', 'matched', 'cancelled'] &&
+             data.ownerId is string && data.ownerId == request.auth.uid;
+    }
+
+    function isValidTransaction(data) {
+      return data.mpesaCode is string && data.mpesaCode.size() > 0 &&
+             data.amount is number && data.amount > 0 &&
+             data.status in ['unmatched', 'matched'] &&
+             data.ownerId is string && data.ownerId == request.auth.uid;
+    }
+
+    function isValidCustomer(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.phone is string && data.phone.size() >= 10 &&
+             data.totalPaid is number && data.totalPaid >= 0 &&
+             data.ownerId is string && data.ownerId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    match /orders/{orderId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isNewDocOwner() && isValidOrder(request.resource.data);
+      allow update: if isDocOwner() && isValidOrder(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isNewDocOwner() && isValidTransaction(request.resource.data);
+      allow update: if isDocOwner() && isValidTransaction(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isNewDocOwner() && isValidCustomer(request.resource.data);
+      allow update: if isDocOwner() && isValidCustomer(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}
